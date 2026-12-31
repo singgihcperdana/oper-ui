@@ -2,6 +2,12 @@
 
 Interactive UI/UX prototype for **Oper - LAN File Transfer**, built with React, Vite, and Tailwind CSS. This repository is used to preview and iterate on the Android Host, Guest Web, and Notification screens.
 
+## Screenshots
+
+| Android Host | Guest Web |
+| :---: | :---: |
+| <img src="docs/screenshots/host.png" alt="Android Host" width="280" /> | <img src="docs/screenshots/guest-web.png" alt="Guest Web" width="280" /> |
+
 ## Prerequisites
 - Node.js 18+ and npm
 

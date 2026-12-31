@@ -62,14 +62,14 @@ function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   return <svg aria-hidden="true" className="shrink-0" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>
 }
 
-function BrandLogo({ size = 34 }: { size?: number }) {
+function BrandLogo({ size = 54 }: { size?: number }) {
   return (
-    <svg aria-hidden="true" className="shrink-0" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M3.5 11.5a8.5 8.5 0 0 1 15-5.7" />
-      <path d="M15.5 4.2 19.2 6l-1.8 3.5" />
-      <path d="M20.5 12.5a8.5 8.5 0 0 1-15 5.7" />
-      <path d="M8.5 19.8 4.8 18l1.8-3.5" />
-      <circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none" />
+    <svg aria-hidden="true" className="shrink-0 text-forest" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="10.2" fill="#d9f99a" strokeWidth="2.3" />
+      <path d="M6.8 8.8h9.6" strokeWidth="2.1" />
+      <path d="M13.8 6.4 16.6 8.8 13.8 11.2" strokeWidth="2.1" />
+      <path d="M17.2 15.2H7.6" strokeWidth="2.1" />
+      <path d="M10.2 12.8 7.4 15.2 10.2 17.6" strokeWidth="2.1" />
     </svg>
   )
 }
@@ -97,16 +97,15 @@ function CardHeading({ icon, title, children }: { icon: IconName; title: string;
   return <div className="flex min-w-0 items-center gap-3"><Tile icon={icon} /><div className="min-w-0"><h2 className="font-display text-base font-extrabold leading-tight">{title}</h2>{children}</div></div>
 }
 
-function Status({ active }: { active: boolean }) {
-  return <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-bold ${active ? 'bg-[#e4f4d8] text-[#285638]' : 'bg-[#e9eeea] text-muted'}`}><span className={`size-2 rounded-full ${active ? 'bg-[#3a8052]' : 'border border-current'}`} />{active ? 'Active' : 'Stopped'}</span>
-}
-
 function Progress({ value, name }: { value: number; name: string }) {
   return <div role="progressbar" aria-label={name} aria-valuenow={value} className="h-1.5 grow overflow-hidden rounded-full bg-[#e8eee6]"><div className="h-full rounded-full bg-[#4f8a5c] transition-[width] duration-700" style={{ width: `${value}%` }} /></div>
 }
 
 export default function App() {
-  const [view, setView] = useState(0)
+  const params = new URLSearchParams(window.location.search)
+  const embed = params.get('embed') === '1'
+  const initialView = params.get('view') === 'guest' ? 1 : params.get('view') === 'notif' ? 2 : 0
+  const [view, setView] = useState(initialView)
   const [activityOpen, setActivityOpen] = useState(false)
   const [sharedOpen, setSharedOpen] = useState(false)
   const [noteOpen, setNoteOpen] = useState(false)
@@ -126,6 +125,7 @@ export default function App() {
   const [now, setNow] = useState(Date.now)
   const [copied, setCopied] = useState(false)
   const [notice, setNotice] = useState('')
+  const [shareNotice, setShareNotice] = useState('')
   const [dragging, setDragging] = useState(false)
   const [transfers, setTransfers] = useState<Transfer[]>(() => [
     { id: 1, name: 'IMG_2026.jpg', size: '3.2 MB', direction: 'down', start: now - 100_000, end: now - 90_000, client: 'iPhone · 192.168.43.105' },
@@ -208,6 +208,69 @@ export default function App() {
     setActive(true)
   }
 
+  useEffect(() => {
+    if (!active) return
+    const isGuestReady = view === 1 && (!pinEnabled || guestUnlocked)
+    const isHostShareReady = view === 0 && sharedOpen
+    if (!isGuestReady && !isHostShareReady) return
+    function onPaste(event: ClipboardEvent) {
+      const items = event.clipboardData?.items
+      if (!items?.length) return
+      const pastedFiles: File[] = []
+      for (const item of items) {
+        if (item.kind === 'file') {
+          const raw = item.getAsFile()
+          if (raw) {
+            const name = raw.name && raw.name !== 'image.png'
+              ? raw.name
+              : `clipboard-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.png`
+            pastedFiles.push(new File([raw], name, { type: raw.type || 'image/png' }))
+          }
+        }
+      }
+      if (pastedFiles.length > 0) {
+        event.preventDefault()
+        if (isGuestReady) {
+          queueUploads(pastedFiles)
+        } else if (isHostShareReady) {
+          setFiles(prev => [...pastedFiles.map(file => ({ id: nextId.current++, file, added: Date.now() })), ...prev])
+        }
+      }
+    }
+    window.addEventListener('paste', onPaste)
+    return () => window.removeEventListener('paste', onPaste)
+  }, [view, active, pinEnabled, guestUnlocked, sharedOpen])
+
+  useEffect(() => {
+    if (!shareNotice) return
+    const timer = window.setTimeout(() => setShareNotice(''), 3000)
+    return () => window.clearTimeout(timer)
+  }, [shareNotice])
+
+  async function pasteHostImage() {
+    try {
+      const items = await navigator.clipboard.read()
+      const added: SharedFile[] = []
+      for (const item of items) {
+        const imgType = item.types.find(t => t.startsWith('image/'))
+        if (imgType) {
+          const blob = await item.getType(imgType)
+          const ext = imgType.split('/')[1] || 'png'
+          const name = `clipboard-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.${ext}`
+          added.push({ id: nextId.current++, file: new File([blob], name, { type: imgType }), added: Date.now() })
+        }
+      }
+      if (added.length > 0) {
+        setFiles(prev => [...added, ...prev])
+        setShareNotice('')
+      } else {
+        setShareNotice('No image found in clipboard.')
+      }
+    } catch {
+      setShareNotice('Press Ctrl+V while Shared files is open to paste an image.')
+    }
+  }
+
   function stop() {
     setTransfers(items => items.filter(item => item.end <= Date.now()))
     setNotice('')
@@ -220,7 +283,7 @@ export default function App() {
     return `${os} · 192.168.43.10`
   }
 
-  function queueUploads(selected: FileList | null) {
+  function queueUploads(selected: FileList | File[] | null) {
     if (!active || !selected?.length) return
     const tick = Date.now()
     const client = detectClient()
@@ -302,13 +365,23 @@ export default function App() {
     </button>
     {sharedOpen && (
       <div className="border-t border-line px-3.5 pt-3 pb-3 sm:px-4">
-        <button
-          type="button"
-          onClick={() => picker.current?.click()}
-          className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[#98b19b] bg-[#f5f8f3] px-3 text-sm font-bold text-forest transition-colors hover:bg-[#edf8d8]"
-        >
-          <Icon name="plus" size={17} />Pick files to share
-        </button>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => picker.current?.click()}
+            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[#98b19b] bg-[#f5f8f3] px-3 text-sm font-bold text-forest transition-colors hover:bg-[#edf8d8]"
+          >
+            <Icon name="plus" size={17} />Pick files
+          </button>
+          <button
+            type="button"
+            onClick={pasteHostImage}
+            className={`${secondary} w-full`}
+          >
+            <Icon name="copy" size={16} />Paste image
+          </button>
+        </div>
+        {shareNotice && <p role="status" className="mt-2.5 rounded-xl border border-[#fde68a] bg-[#fef3c7] px-3 py-2 text-xs font-semibold text-[#92400e]">{shareNotice}</p>}
         {files.length > 0 ? (
           <ul className="mt-2 divide-y divide-line">
             {files.map(item => (
@@ -338,19 +411,18 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[radial-gradient(ellipse_at_top,#e7eee1_0%,transparent_65%)] px-4 pb-6 pt-4 sm:pt-6">
       <main className="mx-auto max-w-[508px]">
-        <nav aria-label="Prototype views" className="mx-auto mb-5 flex w-fit max-w-full items-center gap-0.5 rounded-full border border-line bg-white/80 p-1 shadow-[0_2px_4px_#20352508] sm:mb-6">
+        {!embed && <nav aria-label="Prototype views" className="mx-auto mb-5 flex w-fit max-w-full items-center gap-0.5 rounded-full border border-line bg-white/80 p-1 shadow-[0_2px_4px_#20352508] sm:mb-6">
           {views.map((item, index) => <button key={item.label} type="button" aria-pressed={view === index} aria-label={item.label} onClick={() => switchView(index)} className={`flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2 text-sm font-bold transition-colors min-[360px]:px-2.5 sm:px-4 ${view === index ? 'bg-[#223b2c] text-white' : 'text-muted hover:bg-soft'}`}>
             <Icon name={item.icon} size={16} /><span className="sm:hidden">{item.mobile}</span><span className="hidden sm:inline">{item.label}</span>
           </button>)}
-        </nav>
+        </nav>}
 
         {view === 0 && <div className="space-y-3">
           <header className="flex items-center justify-between gap-2 pb-1">
             <div className="flex min-w-0 items-center gap-2.5 sm:gap-3.5">
-              <span className="grid size-11 shrink-0 place-items-center rounded-[15px] bg-lime text-[#28482e] sm:size-[52px] sm:rounded-[17px]"><BrandLogo size={34} /></span>
-              <div><p className="mb-0.5 text-sm font-bold tracking-[.09em] text-forest uppercase">Oper</p><h1 className="font-display text-[clamp(1.1rem,5vw,1.65rem)] leading-tight font-extrabold tracking-[-.045em]">LAN File Transfer</h1></div>
+              <BrandLogo size={54} />
+              <div><h1 className="font-display text-[clamp(1.35rem,5vw,1.75rem)] leading-none font-extrabold tracking-[-.04em]">Oper</h1><p className="mt-1 text-sm font-medium text-muted">Local File Sharing</p></div>
             </div>
-            <Status active={active} />
           </header>
 
           <section className={`${card} p-3.5 sm:px-4`} aria-label="Connection">
@@ -512,10 +584,9 @@ export default function App() {
         {view === 1 && <div className="space-y-3">
           <header className={`${card} flex items-center justify-between gap-2 p-3.5 sm:p-4`}>
             <div className="flex min-w-0 items-center gap-3">
-              <span className="grid size-11 shrink-0 place-items-center rounded-[14px] bg-lime text-forest"><BrandLogo size={30} /></span>
-              <div><p className="mb-0.5 text-sm font-bold tracking-[.09em] text-forest uppercase">Oper</p><h1 className="font-display text-xl leading-tight font-extrabold tracking-tight sm:text-2xl">LAN File Transfer</h1></div>
+              <BrandLogo size={50} />
+              <div><h1 className="font-display text-xl leading-none font-extrabold tracking-tight sm:text-2xl">Oper</h1><p className="mt-1 text-sm font-medium text-muted">Local File Sharing</p></div>
             </div>
-            <Status active={active} />
           </header>
           {!active && <section className={`${card} p-5`}><CardHeading icon="wifi" title="Host is offline" /><p className="mt-3 text-sm text-muted">Ask the host to start the server, then reconnect from this preview.</p><button type="button" onClick={() => switchView(0)} className={`${secondary} mt-4`}>Go to Android Host</button></section>}
           {active && pinEnabled && !guestUnlocked && <section className={`${card} p-5`} aria-label="PIN verification">
@@ -552,7 +623,7 @@ export default function App() {
               <div onDragOver={event => { event.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={event => { event.preventDefault(); setDragging(false); queueUploads(event.dataTransfer.files) }} className={`mt-4 grid justify-items-center rounded-[16px] border border-dashed px-3 py-6 text-center transition-colors ${dragging ? 'border-forest bg-[#edf8d8]' : 'border-[#98b19b] bg-[#f5f8f3]'}`}>
                 <Tile icon="send" />
                 <p className="mt-2 font-display text-base font-extrabold">Drop files here</p>
-                <p className="mt-1 text-sm text-muted">or choose multiple files from this device.</p>
+                <p className="mt-1 text-sm text-muted">Choose files, or paste an image (Ctrl+V).</p>
                 <button type="button" className={`${primary} mt-3`} onClick={() => uploader.current?.click()}>Choose files</button>
               </div>
               <ul className="divide-y divide-line">{transfers.filter(t => uploads.includes(t.id)).map(t => renderActivity(t, true))}</ul>
@@ -615,12 +686,12 @@ export default function App() {
         {view === 2 && <section aria-labelledby="notification-title" className="rounded-[24px] border border-line bg-[#e6eee2] p-4 sm:p-5">
           <div className="mb-4 flex items-center gap-3"><Tile icon="bell" color="bg-lime text-forest" /><div><h1 id="notification-title" className="font-display text-xl font-extrabold">Android notification</h1><p className="text-sm text-muted">Foreground service preview</p></div></div>
           {active ? <div className={`${card} p-4`}>
-            <div className="flex items-center gap-3"><span className="grid size-10 shrink-0 place-items-center rounded-[12px] bg-lime text-forest"><BrandLogo size={26} /></span><div className="min-w-0"><p className="text-sm font-bold">Oper • LAN File Transfer Active</p><p className="mt-0.5 break-all font-mono text-sm text-muted">{address}</p></div></div>
+            <div className="flex items-center gap-3"><BrandLogo size={40} /><div className="min-w-0"><p className="text-sm font-bold">Oper • Local File Sharing Active</p><p className="mt-0.5 break-all font-mono text-sm text-muted">{address}</p></div></div>
             <div className="mt-3 flex gap-2"><button type="button" className={primary} onClick={() => switchView(0)}>Open</button><button type="button" className={secondary} onClick={stop}><Icon name="stop" size={16} />Stop</button></div>
           </div> : <div className={`${card} p-4`}><p className="text-sm text-muted">The persistent notification is dismissed when the server stops.</p><button type="button" className={`${secondary} mt-3`} onClick={() => switchView(0)}>Open host preview</button></div>}
         </section>}
 
-        <footer className="mt-5 flex flex-wrap items-center justify-center gap-1.5 text-center text-sm font-medium text-muted"><Icon name="wifi" size={15} /><span>Local network prototype · Transfers simulated</span></footer>
+        <footer className="mt-5 flex flex-wrap items-center justify-center gap-1.5 text-center text-sm font-medium text-muted"><Icon name="wifi" size={15} /><span>Oper 0.1.1 · Local network prototype</span></footer>
       </main>
       <input ref={picker} type="file" multiple hidden onChange={event => {
         const chosen = [...(event.currentTarget.files ?? [])]

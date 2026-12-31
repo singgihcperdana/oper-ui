@@ -1,0 +1,23 @@
+# Oper UI Prototype
+
+Interactive UI/UX prototype for **Oper - LAN File Transfer**, built with React, Vite, and Tailwind CSS. This repository is used to preview and iterate on the Android Host, Guest Web, and Notification screens.
+
+## Prerequisites
+- Node.js 18+ and npm
+
+## Run Locally
+
+1. Install dependencies:
+   ```bash
+   npm install
+   ```
+2. Start the development server:
+   ```bash
+   npm run dev
+   ```
+3. Open the local URL shown in the terminal (usually `http://localhost:5173`).
+
+To preview on a mobile device over the same Wi-Fi network:
+```bash
+npm run dev -- --host
+```

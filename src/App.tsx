@@ -81,6 +81,7 @@ const views = [
 ] as const
 type Transfer = { id: number; name: string; size: string; direction: 'up' | 'down'; start: number; end: number; from?: number; client?: string }
 type SharedFile = { id: number; file: File; added: number }
+type NoteItem = { id: number; text: string; sender: string; time: number }
 const fitted = (time: number) => new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(time)
 const fileSize = (size: number) => size >= 1e6 ? `${(size / 1e6).toFixed(1)} MB` : size >= 1e3 ? `${(size / 1e3).toFixed(1)} KB` : `${size} B`
 const percent = (t: Transfer, now: number) => Math.min(100, Math.floor((t.from ?? 0) + (100 - (t.from ?? 0)) * Math.max(0, now - t.start) / Math.max(1, t.end - t.start)))
@@ -115,16 +116,20 @@ export default function App() {
   const [guestUnlocked, setGuestUnlocked] = useState(false)
   const [pinInput, setPinInput] = useState('')
   const [pinError, setPinError] = useState('')
-  const [noteText, setNoteText] = useState('https://github.com/singgihcperdana/oper-android')
+  const [notes, setNotes] = useState<NoteItem[]>(() => [
+    { id: 101, text: 'https://github.com/singgihcperdana/oper-android', sender: 'Host', time: Date.now() - 120_000 },
+    { id: 102, text: 'Tolong kirim foto yang tadi ya', sender: 'iPhone · 192.168.43.105', time: Date.now() - 45_000 },
+  ])
+  const [hostNoteDraft, setHostNoteDraft] = useState('')
   const [noteDraft, setNoteDraft] = useState('')
-  const [noteCopied, setNoteCopied] = useState(false)
+  const [copiedNoteId, setCopiedNoteId] = useState<number | null>(null)
   const [now, setNow] = useState(Date.now)
   const [copied, setCopied] = useState(false)
   const [notice, setNotice] = useState('')
   const [dragging, setDragging] = useState(false)
   const [transfers, setTransfers] = useState<Transfer[]>(() => [
     { id: 1, name: 'IMG_2026.jpg', size: '3.2 MB', direction: 'down', start: now - 100_000, end: now - 90_000, client: 'iPhone · 192.168.43.105' },
-    { id: 2, name: 'movie.mp4', size: '420 MB', direction: 'up', start: now, end: now + 110_000, from: 68, client: 'Windows Chrome · 192.168.43.24' },
+    { id: 2, name: 'movie.mp4', size: '420 MB', direction: 'up', start: now, end: now + 110_000, from: 68, client: 'Windows · 192.168.43.24' },
   ])
   const [uploads, setUploads] = useState<number[]>([])
   const [files, setFiles] = useState<SharedFile[]>(() => [
@@ -151,10 +156,23 @@ export default function App() {
   }, [copied])
 
   useEffect(() => {
-    if (!noteCopied) return
-    const timer = window.setTimeout(() => setNoteCopied(false), 2000)
+    if (copiedNoteId === null) return
+    const timer = window.setTimeout(() => setCopiedNoteId(null), 2000)
     return () => window.clearTimeout(timer)
-  }, [noteCopied])
+  }, [copiedNoteId])
+
+  function addNote(text: string, sender: string) {
+    const clean = text.trim()
+    if (!clean) return
+    setNotes(prev => [{ id: nextId.current++, text: clean, sender, time: Date.now() }, ...prev])
+  }
+
+  async function copyNoteItem(item: NoteItem) {
+    try {
+      await navigator.clipboard.writeText(item.text)
+      setCopiedNoteId(item.id)
+    } catch {}
+  }
 
   function randomPin() {
     return String(Math.floor(1000 + Math.random() * 9000))
@@ -198,7 +216,7 @@ export default function App() {
 
   function detectClient() {
     const ua = navigator.userAgent
-    const os = /iPhone|iPad/.test(ua) ? 'iPhone' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac/.test(ua) ? 'Mac' : 'Browser'
+    const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'Device'
     return `${os} · 192.168.43.10`
   }
 
@@ -396,35 +414,54 @@ export default function App() {
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <h2 id="note-title" className="font-display text-base font-extrabold leading-tight text-ink">Quick note</h2>
-                    {noteText && <span className="rounded-full bg-soft px-2 py-0.5 text-xs font-bold text-forest">1</span>}
+                    {notes.length > 0 && <span className="rounded-full bg-soft px-2 py-0.5 text-xs font-bold text-forest">{notes.length}</span>}
                   </div>
-                  <p className="mt-0.5 truncate text-xs text-muted">{noteOpen ? 'Tap to collapse' : (noteText || 'Tap to share a link or short text')}</p>
+                  <p className="mt-0.5 truncate text-xs text-muted">{noteOpen ? 'Tap to collapse' : (notes[0]?.text || 'Tap to share a link or short text')}</p>
                 </div>
               </div>
               <span className={`shrink-0 text-forest transition-transform duration-200 ${noteOpen ? 'rotate-180' : ''}`}><Icon name="chevron" size={18} /></span>
             </button>
             {noteOpen && (
               <div className="border-t border-line px-3.5 pt-3 pb-3 sm:px-4">
-                <textarea
-                  rows={2}
-                  value={noteText}
-                  onChange={e => setNoteText(e.target.value)}
-                  placeholder="Type a link or short note for guests..."
-                  className="w-full rounded-xl border border-line bg-[#f8faf7] p-2.5 text-sm text-ink"
-                />
-                <div className="mt-2 flex justify-end gap-2">
-                  {noteText && <button type="button" onClick={() => setNoteText('')} className={secondary}>Clear</button>}
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      if (!noteText) return
-                      try { await navigator.clipboard.writeText(noteText); setNoteCopied(true) } catch {}
-                    }}
-                    className={primary}
-                  >
-                    <Icon name={noteCopied ? 'check' : 'copy'} size={15} />{noteCopied ? 'Copied' : 'Copy text'}
-                  </button>
-                </div>
+                <form
+                  className="flex gap-2"
+                  onSubmit={e => {
+                    e.preventDefault()
+                    addNote(hostNoteDraft, 'Host')
+                    setHostNoteDraft('')
+                  }}
+                >
+                  <input
+                    type="text"
+                    value={hostNoteDraft}
+                    onChange={e => setHostNoteDraft(e.target.value)}
+                    placeholder="Type a link or short note..."
+                    className="min-h-11 min-w-0 grow rounded-xl border border-line bg-[#f8faf7] px-3 text-sm text-ink"
+                  />
+                  <button type="submit" className={primary}>Send</button>
+                </form>
+                {notes.length > 0 ? (
+                  <>
+                    <div className="mt-3 flex justify-end">
+                      <button type="button" onClick={() => setNotes([])} className="text-xs font-bold text-muted hover:text-forest">Clear all</button>
+                    </div>
+                    <ul className="mt-1 divide-y divide-line">
+                      {notes.map(item => (
+                        <li key={item.id} className="flex items-start justify-between gap-2 py-2.5">
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-bold text-forest">{item.sender} <span className="font-normal text-muted">· {fitted(item.time)}</span></p>
+                            <p className="mt-0.5 break-all text-sm text-ink">{item.text}</p>
+                          </div>
+                          <button type="button" onClick={() => copyNoteItem(item)} className={`${secondary} min-h-9 px-2.5 text-xs`}>
+                            <Icon name={copiedNoteId === item.id ? 'check' : 'copy'} size={14} />{copiedNoteId === item.id ? 'Copied' : 'Copy'}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                ) : (
+                  <p className="pt-3 text-center text-sm text-muted">No notes yet.</p>
+                )}
               </div>
             )}
           </section>
@@ -534,26 +571,14 @@ export default function App() {
             </section>
             <section className={`${card} p-3.5 sm:p-4`} aria-label="Quick note">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <CardHeading icon="note" title="Quick note"><p className="mt-0.5 text-sm text-muted">Share a link or short text with the host.</p></CardHeading>
-                {noteText && (
-                  <button
-                    type="button"
-                    className={secondary}
-                    onClick={async () => {
-                      try { await navigator.clipboard.writeText(noteText); setNoteCopied(true) } catch {}
-                    }}
-                  >
-                    <Icon name={noteCopied ? 'check' : 'copy'} size={15} />{noteCopied ? 'Copied' : 'Copy'}
-                  </button>
-                )}
+                <CardHeading icon="note" title="Quick note"><p className="mt-0.5 text-sm text-muted">Share links or short text between devices.</p></CardHeading>
+                <span className="rounded-full bg-soft px-2.5 py-1 text-xs font-bold text-forest">{notes.length}</span>
               </div>
-              {noteText && <p className="mt-3 break-all rounded-xl border border-line bg-[#f8faf7] px-3 py-2.5 text-sm text-ink">{noteText}</p>}
               <form
-                className="mt-2.5 flex gap-2"
+                className="mt-3 flex gap-2"
                 onSubmit={e => {
                   e.preventDefault()
-                  if (!noteDraft.trim()) return
-                  setNoteText(noteDraft.trim())
+                  addNote(noteDraft, detectClient())
                   setNoteDraft('')
                 }}
               >
@@ -566,6 +591,23 @@ export default function App() {
                 />
                 <button type="submit" className={primary} style={{ marginTop: 0 }}>Send</button>
               </form>
+              {notes.length > 0 ? (
+                <ul className="mt-3 divide-y divide-line">
+                  {notes.map(item => (
+                    <li key={item.id} className="flex items-start justify-between gap-2 py-2.5">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-bold text-forest">{item.sender} <span className="font-normal text-muted">· {fitted(item.time)}</span></p>
+                        <p className="mt-0.5 break-all text-sm text-ink">{item.text}</p>
+                      </div>
+                      <button type="button" onClick={() => copyNoteItem(item)} className={`${secondary} min-h-9 px-2.5 text-xs`}>
+                        <Icon name={copiedNoteId === item.id ? 'check' : 'copy'} size={14} />{copiedNoteId === item.id ? 'Copied' : 'Copy'}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="pt-3 text-center text-sm text-muted">No notes yet.</p>
+              )}
             </section>
           </>}
         </div>}

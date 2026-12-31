@@ -1,6 +1,6 @@
 # Oper UI Prototype
 
-Interactive UI/UX prototype for **Oper - LAN File Transfer**, built with React, Vite, and Tailwind CSS. This repository is used to preview and iterate on the Android Host, Guest Web, and Notification screens.
+Interactive UI/UX prototype for **Oper - Local File Sharing**, built with React, Vite, and Tailwind CSS. This repository is used to preview and iterate on the Android Host, Guest Web, and Notification screens.
 
 ## Screenshots
 

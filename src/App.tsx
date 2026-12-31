@@ -133,7 +133,7 @@ export default function App() {
   ])
   const [uploads, setUploads] = useState<number[]>([])
   const [files, setFiles] = useState<SharedFile[]>(() => [
-    { id: 3, file: new File(['Oper — LAN File Transfer\nJoin the same Wi-Fi or hotspot as the Android host, then scan its QR code.\n'], 'Getting started.txt', { type: 'text/plain' }), added: now - 8 * 60_000 },
+    { id: 3, file: new File(['Oper - Local File Sharing\nJoin the same Wi-Fi or hotspot as the Android host, then scan its QR code.\n'], 'Getting started.txt', { type: 'text/plain' }), added: now - 8 * 60_000 },
     { id: 4, file: new File(['<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="#d9f99a"/><circle cx="320" cy="180" r="90" fill="#23533b"/><path d="m274 174 46 48 46-48m-46 48v-84" fill="none" stroke="white" stroke-width="10"/></svg>'], 'LAN illustration.svg', { type: 'image/svg+xml' }), added: now - 3 * 60_000 },
   ])
   const nextId = useRef(5)
